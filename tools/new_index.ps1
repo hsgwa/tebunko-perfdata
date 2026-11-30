@@ -13,7 +13,7 @@
 # 速さのため、行は 1 行ずつ作らない。乱数の行を先に 20 万行作っておき、各シートはその連続した範囲を切り出す。
 # そのため同じ行が複数のシートに出る（読む量・照合する量は変わらないが、乱数の語のヒット件数は偏る）。
 # 件数を決めて測れるよう、計測の語（words.tsv）の「見積書」は、行の文字（漢字 U+4E00〜U+5057・カタカナ）に無い文字で作り、3 冊に 1 回ずつ入れる。
-# 「契約書」「請求明細」（散らばる組）は、2 文字の組（契約・約書、請求・求明・明細）をそれぞれ別の行に、冊の約 4〜5 割のシート全部へ散らして入れ、
+# 「契約書」「請求明細」（散らばる組）は、2 文字の組（契約・約書、請求・求明・明細）をそれぞれ別の行に、フォルダ（部署 × 年度。tebunko の pack の単位）の約 4〜5 割のシート全部へ散らして入れ、
 # 語そのものは 3 冊にだけ入れる。組ごとには多くのファイルに現れるのに、語として隣り合う所は少ない（実際の「契約書」に近い）。
 param (
     [Parameter(Mandatory = $true)][string]$Dest,
@@ -33,8 +33,8 @@ $yearCount = 10
 $poolRows = 200000
 $rareWord = "見積書"
 $rareBooks = 3
-# 散らばる組の語（行の文字に無い文字）。組を入れる冊の割合は、冊ごとの乱数 u（0 以上 1 未満）が窓の中にあるかで決める。
-# 窓は少しずつずらして重ね、全部の組が同じ冊に揃うのを約 4 割にする（ファイルの絞り込みだけでは候補が多く残る）
+# 散らばる組の語（行の文字に無い文字）。組を入れるフォルダの割合は、フォルダごとの乱数 u（0 以上 1 未満）が窓の中にあるかで決める。
+# 窓は少しずつずらして重ね、全部の組が同じフォルダに揃うのを約 4 割にする（ファイルの絞り込みだけでは候補が多く残る）
 $scatterWords = @(
     @{ Word = "契約書";   Windows = @(@(0.0, 0.5), @(0.1, 0.6)) },
     @{ Word = "請求明細"; Windows = @(@(0.0, 0.5), @(0.05, 0.55), @(0.1, 0.6)) }
@@ -92,9 +92,13 @@ $rareLine = "0`t$rareWord`t`t`"1,000`"`tの`r`n"
 foreach ($book in $books) { if ($book.Rare) { $book.Hit = $rareLine } }
 
 # 散らばる組。乱数は本体と分ける（上の行・フォルダ・大きいブックの中身を変えない）
+# フォルダごとに 1 回引く（ブックの番号の順に見るので、スレッドの数によらず同じ）。pack もファイルごとの 2-gram 索引もフォルダ単位なので、組はフォルダの単位で散らす
 $scatterRandom = New-Object Random ($Seed + 7919)
+$folderU = @{}
 foreach ($book in $books) {
-    $u = $scatterRandom.NextDouble()
+    $folder = [System.IO.Path]::GetDirectoryName($book.RelPath)
+    if (!$folderU.ContainsKey($folder)) { $folderU[$folder] = $scatterRandom.NextDouble() }
+    $u = $folderU[$folder]
     foreach ($entry in $scatterWords) {
         for ($k = 0; $k -lt $entry.Word.Length - 1; $k++) {
             $window = $entry.Windows[$k]
