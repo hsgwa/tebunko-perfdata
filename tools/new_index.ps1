@@ -13,6 +13,8 @@
 # 速さのため、行は 1 行ずつ作らない。乱数の行を先に 20 万行作っておき、各シートはその連続した範囲を切り出す。
 # そのため同じ行が複数のシートに出る（読む量・照合する量は変わらないが、乱数の語のヒット件数は偏る）。
 # 件数を決めて測れるよう、計測の語（words.tsv）の「見積書」は、行の文字（漢字 U+4E00〜U+5057・カタカナ）に無い文字で作り、3 冊に 1 回ずつ入れる。
+# 「契約書」「請求明細」（散らばる組）は、2 文字の組（契約・約書、請求・求明・明細）をそれぞれ別の行に、フォルダ（部署 × 年度。tebunko の pack の単位）の約 4〜5 割のシート全部へ散らして入れ、
+# 語そのものは 3 冊にだけ入れる。組ごとには多くのファイルに現れるのに、語として隣り合う所は少ない（実際の「契約書」に近い）。
 param (
     [Parameter(Mandatory = $true)][string]$Dest,
     [int]$Seed = 1,
@@ -31,6 +33,12 @@ $yearCount = 10
 $poolRows = 200000
 $rareWord = "見積書"
 $rareBooks = 3
+# 散らばる組の語（行の文字に無い文字）。組を入れるフォルダの割合は、フォルダごとの乱数 u（0 以上 1 未満）が窓の中にあるかで決める。
+# 窓は少しずつずらして重ね、全部の組が同じフォルダに揃うのを約 4 割にする（ファイルの絞り込みだけでは候補が多く残る）
+$scatterWords = @(
+    @{ Word = "契約書";   Windows = @(@(0.0, 0.5), @(0.1, 0.6)) },
+    @{ Word = "請求明細"; Windows = @(@(0.0, 0.5), @(0.05, 0.55), @(0.1, 0.6)) }
+)
 
 $watch = [System.Diagnostics.Stopwatch]::StartNew()
 $random = New-Object Random $Seed
@@ -73,7 +81,7 @@ Write-Host ("行の列 {0:N0} 行を作りました（{1:N1} 秒）。" -f $pool
 $books = New-Object System.Collections.Generic.List[object]
 for ($n = 0; $n -lt $bookCount; $n++) {
     $folder = "部署$($random.Next($deptCount))\年度$($random.Next($yearCount))"
-    $books.Add(@{ Number = $n; RelPath = "$folder\資料$n.xlsx"; Rare = $false })
+    $books.Add(@{ Number = $n; RelPath = "$folder\資料$n.xlsx"; Rare = $false; Extra = ""; Hit = "" })
 }
 $marked = 0
 while ($marked -lt [Math]::Min($rareBooks, $books.Count)) {
@@ -81,6 +89,37 @@ while ($marked -lt [Math]::Min($rareBooks, $books.Count)) {
     if (!$book.Rare) { $book.Rare = $true; $marked++ }
 }
 $rareLine = "0`t$rareWord`t`t`"1,000`"`tの`r`n"
+foreach ($book in $books) { if ($book.Rare) { $book.Hit = $rareLine } }
+
+# 散らばる組。乱数は本体と分ける（上の行・フォルダ・大きいブックの中身を変えない）
+# フォルダごとに 1 回引く（ブックの番号の順に見るので、スレッドの数によらず同じ）。pack もファイルごとの 2-gram 索引もフォルダ単位なので、組はフォルダの単位で散らす
+$scatterRandom = New-Object Random ($Seed + 7919)
+$folderU = @{}
+foreach ($book in $books) {
+    $folder = [System.IO.Path]::GetDirectoryName($book.RelPath)
+    if (!$folderU.ContainsKey($folder)) { $folderU[$folder] = $scatterRandom.NextDouble() }
+    $u = $folderU[$folder]
+    foreach ($entry in $scatterWords) {
+        for ($k = 0; $k -lt $entry.Word.Length - 1; $k++) {
+            $window = $entry.Windows[$k]
+            if ($u -ge $window[0] -and $u -lt $window[1]) {
+                # 組ごとに別の行にする（組が語として隣り合わないように）
+                $book.Extra += "0`t$($entry.Word.Substring($k, 2))`t`t`"1,000`"`tの`r`n"
+            }
+        }
+    }
+}
+# 語そのものは、$rareBooks 冊にだけ入れる（1 枚目のシート）
+foreach ($entry in $scatterWords) {
+    $marked = 0
+    while ($marked -lt [Math]::Min($rareBooks, $books.Count)) {
+        $book = $books[$scatterRandom.Next($books.Count)]
+        if (!$book.Hit.Contains($entry.Word)) {
+            $book.Hit += "0`t$($entry.Word)`t`t`"1,000`"`tの`r`n"
+            $marked++
+        }
+    }
+}
 
 # 大きいブック（1 列 × 70,003 行。1 行 50 文字の漢字）。文字の切れ端をつなぎ、50 文字ごとに改行する
 $bigDir = Join-Path $Dest "大きい\乱数.xlsx"
@@ -99,7 +138,7 @@ Write-Host ("ブック {0:N0} 冊を書き出します。" -f $books.Count)
 
 # 1 冊を書き出す処理（スレッドごとに読み込む）。行の列から切り出して書くだけにし、PowerShell の処理を少なくする
 $worker = {
-    param ($books, $dest, $seed, $rowText, $starts, $poolRows, $rareLine, $progress)
+    param ($books, $dest, $seed, $rowText, $starts, $poolRows, $progress)
 
     $utf8Bom = New-Object System.Text.UTF8Encoding($true)
     foreach ($book in $books) {
@@ -120,7 +159,8 @@ $worker = {
                 $rows = 20 + [int][Math]::Floor(300 * $u * $u)
                 $first = $r.Next($poolRows - $rows)
                 $text = $rowText.Substring($starts[$first], $starts[$first + $rows] - $starts[$first])
-                if ($book.Rare -and $s -eq 1) { $text = $rareLine + $text }
+                $text = $book.Extra + $text
+                if ($s -eq 1) { $text = $book.Hit + $text }
                 [System.IO.File]::WriteAllText("$tmpDir\シート$s.tsv", $text, $utf8Bom)
             }
             [System.IO.Directory]::Move($tmpDir, $bookDir)
@@ -142,7 +182,7 @@ $jobs = foreach ($k in 0..($Workers - 1)) {
     $part = @(for ($i = $k; $i -lt $books.Count; $i += $Workers) { $books[$i] })
     $ps = [powershell]::Create()
     $ps.RunspacePool = $pool
-    [void]$ps.AddScript($worker).AddArgument($part).AddArgument($Dest).AddArgument($Seed).AddArgument($rowText).AddArgument($starts).AddArgument($poolRows).AddArgument($rareLine).AddArgument($progress)
+    [void]$ps.AddScript($worker).AddArgument($part).AddArgument($Dest).AddArgument($Seed).AddArgument($rowText).AddArgument($starts).AddArgument($poolRows).AddArgument($progress)
     @{ PowerShell = $ps; Handle = $ps.BeginInvoke() }
 }
 while (@($jobs | Where-Object { !$_.Handle.IsCompleted }).Count -gt 0) {
