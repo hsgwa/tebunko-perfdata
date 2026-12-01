@@ -42,10 +42,10 @@ $scatterWords = @(
     @{ Word = "契約書";   Windows = @(@(0.0, 0.5), @(0.1, 0.6)) },
     @{ Word = "請求明細"; Windows = @(@(0.0, 0.5), @(0.05, 0.55), @(0.1, 0.6)) }
 )
-# 約 100 万件（scale 1）当たる語。シートごとに、行の数の 1/20（四捨五入）の行を足す
+# 多い語（scale 1 で約 100 万件・行の約 5%）。シートごとに、行の数の 1/19（四捨五入）の行を足す
 $bulkWord = "注文"
-$bulkDivisor = 20
-# 当たりが上限（1 万件）近くに、検索の順で本文に一様に散らばる語
+$bulkDivisor = 19
+# 当たりが上限（1 万件）近くに、検索の順で本文（大きいブックを除く）に一様に散らばる語
 $spreadWord = "納品"
 $spreadCount = 9500
 # 最初の当たりの位置を決めた語（1 文字なので 2-gram 索引で絞れない）。位置は、検索の順で数えた本文の頭からの割合
@@ -57,9 +57,12 @@ $firstWords = @(
 $paragraphFolderRate = 0.05
 $paragraphMin = 200
 $paragraphMax = 5000
+# 大きいブック（1 列。1 行 50 文字の漢字）
+$bigRows = 70003
+$bigLineChars = 50
 
 $watch = [System.Diagnostics.Stopwatch]::StartNew()
-$random = New-Object Random $Seed
+$random = [Random]::new($Seed)
 $culture = [System.Globalization.CultureInfo]::InvariantCulture
 
 function newCharPool([Random]$r, [int]$length, [int]$first, [int]$last, [int]$kanaPercent) {
@@ -99,7 +102,7 @@ Write-Host ("行の列 {0:N0} 行を作りました（{1:N1} 秒）。" -f $pool
 $books = New-Object System.Collections.Generic.List[object]
 for ($n = 0; $n -lt $bookCount; $n++) {
     $folder = "部署$($random.Next($deptCount))\年度$($random.Next($yearCount))"
-    $books.Add(@{ Number = $n; RelPath = "$folder\資料$n.xlsx"; Rare = $false; Extra = ""; Hit = "" })
+    $books.Add(@{ Number = $n; RelPath = "$folder\資料$n.xlsx"; Rare = $false; Extra = ""; Hit = ""; Added = ""; Sheets = $null })
 }
 $marked = 0
 while ($marked -lt [Math]::Min($rareBooks, $books.Count)) {
@@ -111,7 +114,7 @@ foreach ($book in $books) { if ($book.Rare) { $book.Hit = $rareLine } }
 
 # 散らばる組。乱数は本体と分ける（上の行・フォルダ・大きいブックの中身を変えない）
 # フォルダごとに 1 回引く（ブックの番号の順に見るので、スレッドの数によらず同じ）。pack もファイルごとの 2-gram 索引もフォルダ単位なので、組はフォルダの単位で散らす
-$scatterRandom = New-Object Random ($Seed + 7919)
+$scatterRandom = [Random]::new($Seed + 7919)
 $folderU = @{}
 foreach ($book in $books) {
     $folder = [System.IO.Path]::GetDirectoryName($book.RelPath)
@@ -140,8 +143,10 @@ foreach ($entry in $scatterWords) {
 }
 
 # シートの枚数・行の数・切り出す位置（ブックの番号ごとの乱数。前は書き出しのスレッドで引いていたものを、同じ順に先に引く）と、
-# 約 100 万件当たる語の行（シートごとに行の数の 1/20。乱数は使わない）
-$bulkLine = "0`t$bulkWord`t`t`"1,000`"`tの`r`n"
+# 多い語の行（シートごとに行の数の 1/19。乱数は使わない）。
+# 足す行（多い語・上限近くに散らばる語・1 文字の語）は、最後の列を空にする（「の」の件数を変えない）
+function newAddedLine([string]$word) { return "0`t$word`t`t`"1,000`"`t`r`n" }
+$bulkLine = newAddedLine $bulkWord
 foreach ($book in $books) {
     $r = [Random]::new($Seed * 1000003 + $book.Number)
     $sheets = New-Object object[] (1 + $r.Next(5))
@@ -152,13 +157,12 @@ foreach ($book in $books) {
         $sheets[$s] = @{ First = $first; Rows = $rows; Head = $bulkLine * [int][Math]::Round($rows / $bulkDivisor) }
     }
     $book.Sheets = $sheets
-    $book.Hit2 = ""
 }
 
 # 長い段落（Word の文書の段落や、1 行が長いテキストに当たる 1 列の行）。乱数は本体・散らばる組と分ける（-Seed + 104729）。
 # 入れるフォルダはフォルダごとの乱数で決め、そのフォルダのブックの 1 枚目のシートに 1 行ずつ入れる。文字は行の文字の列から切り出し、
 # そのフォルダにある散らばる組（契約・約書 など）を、隣り合わないように段落の中に挟む（行の単位の索引で、語の無い行が候補に残る形）
-$extraRandom = New-Object Random ($Seed + 104729)
+$extraRandom = [Random]::new($Seed + 104729)
 $paragraphFolders = @{}
 foreach ($book in $books) {
     $folder = [System.IO.Path]::GetDirectoryName($book.RelPath)
@@ -184,12 +188,12 @@ foreach ($book in $books) {
         $k++
     }
     [void]$sb.Append($text, $last, $length - $last).Append("`r`n")
-    $book.Hit2 += $sb.ToString()
+    $book.Added += $sb.ToString()
 }
 
 # 検索の順（tebunko の本文インデックスの並び: フォルダの名前の順、フォルダの中は元のファイルの名前の順。どちらも今のカルチャの Sort-Object）に
 # 並べ、頭からの文字数（本文インデックスは UTF-16 なので、大きさは文字数に比例する）で、位置を決めた語を入れるブックを決める
-$bigBookChars = 70003 * 52   # 下の大きいブック（1 行 50 文字＋改行）
+$bigBookChars = $bigRows * ($bigLineChars + 2)   # 大きいブック（1 行 50 文字＋改行）
 $folderBooks = @{ "大きい" = $null }
 foreach ($book in $books) {
     $folder = [System.IO.Path]::GetDirectoryName($book.RelPath)
@@ -198,53 +202,67 @@ foreach ($book in $books) {
 }
 $order = New-Object System.Collections.Generic.List[object]   # ブック（大きいブックは $null）
 $ends = New-Object System.Collections.Generic.List[long]      # 頭からそのブックの終わりまでの文字数
+$bookEnds = New-Object System.Collections.Generic.List[long]  # 同じ。ただし大きいブックを数えない
 $total = 0L
+$bookTotal = 0L
 foreach ($folder in @($folderBooks.Keys | Sort-Object)) {
     if ($null -eq $folderBooks[$folder]) {
         $total += $bigBookChars
         $order.Add($null)
         $ends.Add($total)
+        $bookEnds.Add($bookTotal)
         continue
     }
     foreach ($book in @($folderBooks[$folder] | Sort-Object { [System.IO.Path]::GetFileName($_.RelPath) })) {
-        $total += $book.Hit.Length + $book.Hit2.Length
+        $bookChars = $book.Hit.Length + $book.Added.Length
         foreach ($sheet in $book.Sheets) {
-            $total += $book.Extra.Length + $sheet.Head.Length + $starts[$sheet.First + $sheet.Rows] - $starts[$sheet.First]
+            $bookChars += $book.Extra.Length + $sheet.Head.Length + $starts[$sheet.First + $sheet.Rows] - $starts[$sheet.First]
         }
+        $total += $bookChars
+        $bookTotal += $bookChars
         $order.Add($book)
         $ends.Add($total)
+        $bookEnds.Add($bookTotal)
     }
 }
-function findBookAt([double]$at) {
-    # 頭からの割合 at の所にあるブック（終わりが at を超える最初のブック。大きいブックに当たるときは、その次のブック）
-    $target = [long]($at * $total)
+function findBookAt([double]$at, [bool]$withBig) {
+    # 頭からの割合 at の所にあるブック（終わりが at を超える最初のブック）。ブックが 1 冊も無ければ $null。
+    #   withBig: 大きいブックも数えるか。数えるとき、大きいブックに当たったらその次のブック（後ろに無ければ前のブック）
+    if ($books.Count -eq 0) { return $null }
+    $list = if ($withBig) { $ends } else { $bookEnds }
+    $sum = if ($withBig) { $total } else { $bookTotal }
+    $target = [long]($at * $sum)
     $lo = 0
     $hi = $order.Count - 1
     while ($lo -lt $hi) {
         $mid = [int][Math]::Floor(($lo + $hi) / 2)
-        if ($ends[$mid] -le $target) { $lo = $mid + 1 } else { $hi = $mid }
+        if ($list[$mid] -le $target) { $lo = $mid + 1 } else { $hi = $mid }
     }
-    while ($null -eq $order[$lo]) { $lo++ }
-    return $order[$lo]
+    if ($null -ne $order[$lo]) { return $order[$lo] }
+    if ($lo + 1 -lt $order.Count) { return $order[$lo + 1] }
+    return $order[$lo - 1]
 }
+$spreadLine = newAddedLine $spreadWord
 for ($k = 0; $k -lt $spreadCount; $k++) {
-    (findBookAt (($k + 0.5) / $spreadCount)).Hit2 += "0`t$spreadWord`t`t`"1,000`"`tの`r`n"
+    $book = findBookAt (($k + 0.5) / $spreadCount) $false
+    if ($book) { $book.Added += $spreadLine }
 }
 foreach ($entry in $firstWords) {
     foreach ($at in $entry.At) {
-        (findBookAt $at).Hit2 += "0`t$($entry.Word)`t`t`"1,000`"`tの`r`n"
+        $book = findBookAt $at $true
+        if ($book) { $book.Added += newAddedLine $entry.Word }
     }
 }
 
-# 大きいブック（1 列 × 70,003 行。1 行 50 文字の漢字）。文字の切れ端をつなぎ、50 文字ごとに改行する
+# 大きいブック。文字の切れ端をつなぎ、$bigLineChars 文字ごとに改行する
 $bigDir = Join-Path $Dest "大きい\乱数.xlsx"
 if (![System.IO.Directory]::Exists($bigDir)) {
     $bigChars = newCharPool $random 20000 0x4E00 0x9FA5 0
-    $big = New-Object System.Text.StringBuilder (70003 * 52)
-    while ($big.Length -lt 70003 * 50) {
+    $big = New-Object System.Text.StringBuilder $bigBookChars
+    while ($big.Length -lt $bigRows * $bigLineChars) {
         [void]$big.Append($bigChars, $random.Next($bigChars.Length - 1000), 1000)
     }
-    $bigText = [regex]::Replace($big.ToString(0, 70003 * 50), '(.{50})', "`$1`r`n")
+    $bigText = [regex]::Replace($big.ToString(0, $bigRows * $bigLineChars), "(.{$bigLineChars})", "`$1`r`n")
     [void][System.IO.Directory]::CreateDirectory("$bigDir.tmp")
     [System.IO.File]::WriteAllText("$bigDir.tmp\シート.tsv", $bigText, (New-Object System.Text.UTF8Encoding($true)))
     [System.IO.Directory]::Move("$bigDir.tmp", $bigDir)
@@ -272,7 +290,7 @@ $worker = {
                 $first = $sheet.First
                 $text = $rowText.Substring($starts[$first], $starts[$first + $sheet.Rows] - $starts[$first])
                 $text = $book.Extra + $sheet.Head + $text
-                if ($s -eq 1) { $text = $book.Hit + $book.Hit2 + $text }
+                if ($s -eq 1) { $text = $book.Hit + $book.Added + $text }
                 [System.IO.File]::WriteAllText("$tmpDir\シート$s.tsv", $text, $utf8Bom)
             }
             [System.IO.Directory]::Move($tmpDir, $bookDir)
