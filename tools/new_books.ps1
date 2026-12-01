@@ -5,14 +5,20 @@
 #   .\tools\new_books.ps1 -Source <index のフォルダ> -Dest <ブックを置くフォルダ>
 #   -Limit 20    … 先頭から N 冊だけ作る（確かめるとき）
 #   -Workers 4   … 並行して作るスレッドの数
+#   -Format docx … Excel ブックの代わりに、同じ中身の Word 文書（.docx）を作る（既定 xlsx）。
+#                  Office の無い所で取り込みを測るため（tebunko は .docx を Office を使わずに読む）。
+#                  シートごとに 1 つの表（TSV の 1 行 = 表の 1 行、1 列 = 1 セル）にし、シートの間に改ページを入れる。
+#                  セルは全部文字（引用符で囲んだ値は外側の " を外して "" を " に戻す。セル内改行（U+2028）は改行に戻す）。
+#                  tebunko で取り込むと、表の 1 行がタブ区切りの 1 行になり、ページがシートに当たる
 #
-# <Source>\部署0\年度0\資料1.xlsx\シート1.tsv → <Dest>\部署0\年度0\資料1.xlsx の「シート1」。
+# <Source>\部署0\年度0\資料1.xlsx\シート1.tsv → <Dest>\部署0\年度0\資料1.xlsx の「シート1」（-Format docx なら 資料1.docx の 1 ページ目）。
 # 変換先に同じブックがあれば飛ばすため、止めても続きから作れる。元の TSV は読むだけ。
 param (
     [Parameter(Mandatory = $true)][string]$Source,
     [Parameter(Mandatory = $true)][string]$Dest,
     [int]$Limit = 0,
-    [int]$Workers = 4
+    [int]$Workers = 4,
+    [ValidateSet("xlsx", "docx")][string]$Format = "xlsx"
 )
 
 $ErrorActionPreference = "Stop"
@@ -22,7 +28,7 @@ $Dest = (Resolve-Path -LiteralPath $Dest).ProviderPath.TrimEnd("\")
 
 # 1 冊を作る処理（スレッドごとに読み込む）
 $worker = {
-    param ($books, $source, $dest, $progress)
+    param ($books, $source, $dest, $progress, $format)
 
     Add-Type -AssemblyName System.IO.Compression
     $utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -76,6 +82,36 @@ $worker = {
         return $reText.Replace($text, '<c t="inlineStr"><is><t xml:space="preserve">$1</t></is></c>')
     }
 
+    $nsWord = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    $docxRels = $xmlHead + "<Relationships $pkgRel><Relationship Id=`"rId1`" Type=`"$relType/officeDocument`" Target=`"word/document.xml`"/></Relationships>"
+    $docxTypes = $xmlHead + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    $wordPageBreak = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
+
+    function convertTsvToDocxTable([string]$text) {
+        # TSV の全文を Word の表（<w:tbl>）にする。convertTsvToRows と同じく、全文の置き換えだけで行う
+        $text = $text.Replace("`r`n", "`n").TrimEnd("`n")
+        $text = $reBadChar.Replace($text, "")
+        $text = $text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")
+        # 表の列の数（表の格子に要る）は、いちばんタブの多い行から決める
+        $columns = 1
+        foreach ($line in $text.Split("`n")) {
+            $n = $line.Length - $line.Replace("`t", "").Length + 1
+            if ($n -gt $columns) { $columns = $n }
+        }
+        $text = "<row><F>" + $text.Replace("`n", "</F></row>`n<row><F>").Replace("`t", "</F><F>") + "</F></row>"
+        $text = $reQuoted.Replace($text, '<Q>$1</Q>')
+        $text = $text.Replace('""', '"')
+        $text = $text.Replace("<Q>", "<F>").Replace("</Q>", "</F>")
+        $text = $text.Replace([string][char]0x2028, '</w:t><w:br/><w:t xml:space="preserve">')
+        $text = $text.Replace("<F></F>", "<w:tc><w:p/></w:tc>")
+        $text = $text.Replace("<F>", '<w:tc><w:p><w:r><w:t xml:space="preserve">').Replace("</F>", "</w:t></w:r></w:p></w:tc>")
+        $text = $text.Replace("<row>", "<w:tr>").Replace("</row>", "</w:tr>")
+        $grid = "<w:tblGrid>" + ("<w:gridCol/>" * $columns) + "</w:tblGrid>"
+        return '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' + $grid + $text + "</w:tbl>"
+    }
+
     function decodePlace([string]$name) {
         # TSV のファイル名は、シート名の使えない文字を %XX にしている
         return [regex]::Replace($name, '%([0-9A-Fa-f]{2})', { param($m) [string][char][Convert]::ToInt32($m.Groups[1].Value, 16) })
@@ -95,6 +131,7 @@ $worker = {
 
     foreach ($book in $books) {
         $rel = $book.Substring($source.Length + 1)
+        if ($format -eq "docx") { $rel = [System.IO.Path]::ChangeExtension($rel, ".docx") }
         $target = Join-Path $dest $rel
         if ([System.IO.File]::Exists($target)) {
             [void]$progress.Skipped.Add($rel)
@@ -111,16 +148,28 @@ $worker = {
             $file = [System.IO.File]::Open($tmp, [System.IO.FileMode]::Create)
             $zip = New-Object System.IO.Compression.ZipArchive($file, [System.IO.Compression.ZipArchiveMode]::Create)
             try {
-                $types = New-Object System.Text.StringBuilder
-                $sheetList = New-Object System.Text.StringBuilder
-                $wbRels = New-Object System.Text.StringBuilder
-                for ($i = 1; $i -le $sheets.Count; $i++) {
-                    $rows = convertTsvToRows ([System.IO.File]::ReadAllText($sheets[$i - 1], [System.Text.Encoding]::UTF8))
-                    addEntry $zip "xl/worksheets/sheet$i.xml" ($xmlHead + "<worksheet $ns><sheetData>" + $rows + "</sheetData></worksheet>")
-                    $name = [System.Security.SecurityElement]::Escape((decodePlace ([System.IO.Path]::GetFileNameWithoutExtension($sheets[$i - 1]))))
-                    [void]$sheetList.Append("<sheet name=`"$name`" sheetId=`"$i`" r:id=`"rId$i`"/>")
-                    [void]$wbRels.Append("<Relationship Id=`"rId$i`" Type=`"$relType/worksheet`" Target=`"worksheets/sheet$i.xml`"/>")
-                    [void]$types.Append("<Override PartName=`"/xl/worksheets/sheet$i.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml`"/>")
+                if ($format -eq "docx") {
+                    $body = New-Object System.Text.StringBuilder
+                    for ($i = 1; $i -le $sheets.Count; $i++) {
+                        if ($i -gt 1) { [void]$body.Append($wordPageBreak) }
+                        [void]$body.Append((convertTsvToDocxTable ([System.IO.File]::ReadAllText($sheets[$i - 1], [System.Text.Encoding]::UTF8))))
+                        # 表のすぐ後に段落が要る（Word は表で終わる本文を開けない）
+                        [void]$body.Append("<w:p/>")
+                    }
+                    addEntry $zip "[Content_Types].xml" $docxTypes
+                    addEntry $zip "_rels/.rels" $docxRels
+                    addEntry $zip "word/document.xml" ($xmlHead + "<w:document $nsWord><w:body>" + $body.ToString() + "<w:sectPr/></w:body></w:document>")
+                } else {
+                    $types = New-Object System.Text.StringBuilder
+                    $sheetList = New-Object System.Text.StringBuilder
+                    $wbRels = New-Object System.Text.StringBuilder
+                    for ($i = 1; $i -le $sheets.Count; $i++) {
+                        $rows = convertTsvToRows ([System.IO.File]::ReadAllText($sheets[$i - 1], [System.Text.Encoding]::UTF8))
+                        addEntry $zip "xl/worksheets/sheet$i.xml" ($xmlHead + "<worksheet $ns><sheetData>" + $rows + "</sheetData></worksheet>")
+                        $name = [System.Security.SecurityElement]::Escape((decodePlace ([System.IO.Path]::GetFileNameWithoutExtension($sheets[$i - 1]))))
+                        [void]$sheetList.Append("<sheet name=`"$name`" sheetId=`"$i`" r:id=`"rId$i`"/>")
+                        [void]$wbRels.Append("<Relationship Id=`"rId$i`" Type=`"$relType/worksheet`" Target=`"worksheets/sheet$i.xml`"/>")
+                        [void]$types.Append("<Override PartName=`"/xl/worksheets/sheet$i.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml`"/>")
                 }
                 $n = $sheets.Count + 1
                 [void]$wbRels.Append("<Relationship Id=`"rId$n`" Type=`"$relType/styles`" Target=`"styles.xml`"/>")
@@ -133,6 +182,7 @@ $worker = {
                 addEntry $zip "xl/workbook.xml" ($xmlHead + "<workbook $ns $nsRel><sheets>" + $sheetList.ToString() + "</sheets></workbook>")
                 addEntry $zip "xl/_rels/workbook.xml.rels" ($xmlHead + "<Relationships $pkgRel>" + $wbRels.ToString() + "</Relationships>")
                 addEntry $zip "xl/styles.xml" $styles
+                }
             } finally {
                 $zip.Dispose()
                 $file.Dispose()
@@ -165,7 +215,7 @@ $jobs = foreach ($k in 0..($Workers - 1)) {
     $part = @(for ($i = $k; $i -lt $books.Count; $i += $Workers) { $books[$i] })
     $ps = [powershell]::Create()
     $ps.RunspacePool = $pool
-    [void]$ps.AddScript($worker).AddArgument($part).AddArgument($Source).AddArgument($Dest).AddArgument($progress)
+    [void]$ps.AddScript($worker).AddArgument($part).AddArgument($Source).AddArgument($Dest).AddArgument($progress).AddArgument($Format)
     @{ PowerShell = $ps; Handle = $ps.BeginInvoke() }
 }
 while (@($jobs | Where-Object { !$_.Handle.IsCompleted }).Count -gt 0) {
