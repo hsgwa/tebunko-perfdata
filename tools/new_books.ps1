@@ -1,6 +1,7 @@
-﻿# tebunko のインデックス（場所ごとの TSV）から、同じ中身の Excel ブック（.xlsx）を作る。性能テスト用。
-# Excel の COM は使わず、xlsx の中の XML を直接書く（5 万冊を COM で作ると十数時間かかるため）。
+﻿# tebunko のインデックス（場所ごとの TSV）から、同じ中身の Excel ブック（.xlsx）か Word 文書（.docx。-Format docx）を作る。性能テスト用。
+# Office の COM は使わず、ZIP の中の XML を直接書く（5 万冊を COM で作ると十数時間かかるため）。
 # 作ったブックを tebunko で取り込むと、元の TSV と同じ TSV ができる（数値・引用符の扱いは下の convertTsvToRows）。
+# .docx は同じにはならない（行末の空のセルとセルの前後の空白は落ち、セル内改行は空白になる。README の「Word 文書（.docx）」）。
 #
 #   .\tools\new_books.ps1 -Source <index のフォルダ> -Dest <ブックを置くフォルダ>
 #   -Limit 20    … 先頭から N 冊だけ作る（確かめるとき）
@@ -32,7 +33,7 @@ $worker = {
 
     Add-Type -AssemblyName System.IO.Compression
     $utf8 = New-Object System.Text.UTF8Encoding($false)
-    # zip の中のファイルの日時をそろえ、同じ TSV からは同じ xlsx ができるようにする
+    # zip の中のファイルの日時をそろえ、同じ TSV からは同じ xlsx・docx ができるようにする
     $entryTime = [DateTimeOffset]::new(2026, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
     $xmlHead = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + "`r`n"
     $ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"'
@@ -170,18 +171,18 @@ $worker = {
                         [void]$sheetList.Append("<sheet name=`"$name`" sheetId=`"$i`" r:id=`"rId$i`"/>")
                         [void]$wbRels.Append("<Relationship Id=`"rId$i`" Type=`"$relType/worksheet`" Target=`"worksheets/sheet$i.xml`"/>")
                         [void]$types.Append("<Override PartName=`"/xl/worksheets/sheet$i.xml`" ContentType=`"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml`"/>")
-                }
-                $n = $sheets.Count + 1
-                [void]$wbRels.Append("<Relationship Id=`"rId$n`" Type=`"$relType/styles`" Target=`"styles.xml`"/>")
-                addEntry $zip "[Content_Types].xml" ($xmlHead + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-                    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
-                    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-                    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-                    $types.ToString() + '</Types>')
-                addEntry $zip "_rels/.rels" $rootRels
-                addEntry $zip "xl/workbook.xml" ($xmlHead + "<workbook $ns $nsRel><sheets>" + $sheetList.ToString() + "</sheets></workbook>")
-                addEntry $zip "xl/_rels/workbook.xml.rels" ($xmlHead + "<Relationships $pkgRel>" + $wbRels.ToString() + "</Relationships>")
-                addEntry $zip "xl/styles.xml" $styles
+                    }
+                    $n = $sheets.Count + 1
+                    [void]$wbRels.Append("<Relationship Id=`"rId$n`" Type=`"$relType/styles`" Target=`"styles.xml`"/>")
+                    addEntry $zip "[Content_Types].xml" ($xmlHead + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+                        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+                        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+                        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+                        $types.ToString() + '</Types>')
+                    addEntry $zip "_rels/.rels" $rootRels
+                    addEntry $zip "xl/workbook.xml" ($xmlHead + "<workbook $ns $nsRel><sheets>" + $sheetList.ToString() + "</sheets></workbook>")
+                    addEntry $zip "xl/_rels/workbook.xml.rels" ($xmlHead + "<Relationships $pkgRel>" + $wbRels.ToString() + "</Relationships>")
+                    addEntry $zip "xl/styles.xml" $styles
                 }
             } finally {
                 $zip.Dispose()
