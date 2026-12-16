@@ -1,0 +1,8 @@
+﻿format	abc	2025/1/1		b:1	b:0	全角ＡＢＣ
+yyyy/m/d;@	abc	2025/1/1		TRUE	FALSE	全角ＡＢＣ
+[$-409]h:mm AM/PM;@	abc	2025/1/1		TRUE	FALSE	全角ＡＢＣ
+"[$-411]ggge""年""m""月""d""日"";@"	abc	2025/1/1		TRUE	FALSE	全角ＡＢＣ
+"m""月""d""日"";@"	abc	2025/1/1		TRUE	FALSE	全角ＡＢＣ
+h:mm;@	abc	2025/1/1		TRUE	FALSE	全角ＡＢＣ
+"0;""<""@"">"""	<abc>	<2025/1/1>	<>	<TRUE>	<FALSE>	<全角ＡＢＣ>
+"0;-0;""<""@"">"""	<abc>	<2025/1/1>	<>	<TRUE>	<FALSE>	<全角ＡＢＣ>

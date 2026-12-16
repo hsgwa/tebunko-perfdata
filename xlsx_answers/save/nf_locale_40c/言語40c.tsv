@@ -1,0 +1,9 @@
+﻿format	45658.75	45700	45800.5	45901	1	60	32516	43586	0.25	2958465
+[$-40C]yyyy/m/d	2025/1/1	2025/2/12	2025/5/23	2025/9/1	1900/1/1	1900/2/29	1989/1/8	2019/5/1	1900/1/0	9999/12/31
+"[$-40C]mmmm d, yyyy"	"janvier 1, 2025"	"février 12, 2025"	"mai 23, 2025"	"septembre 1, 2025"	"janvier 1, 1900"	"février 29, 1900"	"janvier 8, 1989"	"mai 1, 2019"	"janvier 0, 1900"	"décembre 31, 9999"
+[$-40C]dddd	mercredi	mercredi	vendredi	lundi	dimanche	mercredi	dimanche	mercredi	samedi	vendredi
+[$-40C]ddd	mer.	mer.	ven.	lun.	dim.	mer.	dim.	mer.	sam.	ven.
+[$-40C]mmm	janv.	févr.	mai	sept.	janv.	févr.	janv.	mai	janv.	déc.
+[$-40C]h:mm AM/PM	6:00 PM	12:00 AM	12:00 PM	12:00 AM	12:00 AM	12:00 AM	12:00 AM	12:00 AM	6:00 AM	12:00 AM
+"[$-40C]ggge""年""m""月""d""日"""	2025年1月1日	2025年2月12日	2025年5月23日	2025年9月1日	1900年1月1日	1900年2月29日	1989年1月8日	2019年5月1日	1900年1月0日	9999年12月31日
+"[$-40C]yyyy""年""m""月""d""日"""	2025年1月1日	2025年2月12日	2025年5月23日	2025年9月1日	1900年1月1日	1900年2月29日	1989年1月8日	2019年5月1日	1900年1月0日	9999年12月31日

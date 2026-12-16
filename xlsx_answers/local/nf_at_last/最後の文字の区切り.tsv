@@ -1,0 +1,10 @@
+﻿format	abc		b:1	b:0	5	-5	0	1234.5
+0;@	abc		TRUE	FALSE	5	-5	0	1235
+0;-0;@	abc		TRUE	FALSE	5	-5	0	1235
+0.00;@	abc		TRUE	FALSE	5.00	-5.00	0.00	1234.50
+General;@	abc		TRUE	FALSE	5	-5	0	1234.5
+"#,##0;-#,##0;@"	abc		TRUE	FALSE	5	-5	0	"1,235"
+0;@_)	abc 	 	TRUE 	FALSE 	5	-5	0	1235
+0;-0;@@	abcabc		TRUETRUE	FALSEFALSE	5	-5	0	1235
+"0;@,"	"abc,"	","	"TRUE,"	"FALSE,"	5	-5	0	1235
+"0;@""0"""	abc0	0	TRUE0	FALSE0	5	-5	0	1235
