@@ -1,0 +1,9 @@
+﻿format	45658.75	45700	45800.5	45901	1	60	32516	43586	0.25	2958465
+[$-2000000]yyyy/m/d	٢٠٢٥/١/١	٢٠٢٥/٢/١٢	٢٠٢٥/٥/٢٣	٢٠٢٥/٩/١	١٩٠٠/١/١	١٩٠٠/٢/٢٩	١٩٨٩/١/٨	٢٠١٩/٥/١	١٩٠٠/١/٠	٩٩٩٩/١٢/٣١
+"[$-2000000]mmmm d, yyyy"	"January ١, ٢٠٢٥"	"February ١٢, ٢٠٢٥"	"May ٢٣, ٢٠٢٥"	"September ١, ٢٠٢٥"	"January ١, ١٩٠٠"	"February ٢٩, ١٩٠٠"	"January ٨, ١٩٨٩"	"May ١, ٢٠١٩"	"January ٠, ١٩٠٠"	"December ٣١, ٩٩٩٩"
+[$-2000000]dddd	Wednesday	Wednesday	Friday	Monday	Sunday	Wednesday	Sunday	Wednesday	Saturday	Friday
+[$-2000000]ddd	Wed	Wed	Fri	Mon	Sun	Wed	Sun	Wed	Sat	Fri
+[$-2000000]mmm	Jan	Feb	May	Sep	Jan	Feb	Jan	May	Jan	Dec
+[$-2000000]h:mm AM/PM	٦:٠٠ PM	١٢:٠٠ AM	١٢:٠٠ PM	١٢:٠٠ AM	١٢:٠٠ AM	١٢:٠٠ AM	١٢:٠٠ AM	١٢:٠٠ AM	٦:٠٠ AM	١٢:٠٠ AM
+"[$-2000000]ggge""年""m""月""d""日"""	令和٧年١月١日	令和٧年٢月١٢日	令和٧年٥月٢٣日	令和٧年٩月١日	明治٣٣年١月١日	明治٣٣年٢月٢٩日	平成١年١月٨日	令和١年٥月١日	明治٣٣年١月٠日	令和٧٩٨١年١٢月٣١日
+"[$-2000000]yyyy""年""m""月""d""日"""	٢٠٢٥年١月١日	٢٠٢٥年٢月١٢日	٢٠٢٥年٥月٢٣日	٢٠٢٥年٩月١日	١٩٠٠年١月١日	١٩٠٠年٢月٢٩日	١٩٨٩年١月٨日	٢٠١٩年٥月١日	١٩٠٠年١月٠日	٩٩٩٩年١٢月٣١日

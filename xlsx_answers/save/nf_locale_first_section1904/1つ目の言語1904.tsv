@@ -1,0 +1,9 @@
+﻿format	45658	45659.75	0.25	0.75	0	-0.25	-1	-45658
+[$-409]aaa;aaa	Tue	Wed	Fri	Fri	Fri	Fri	Sat	Tue
+[$-409]aaaa;aaaa	Tuesday	Wednesday	Friday	Friday	Friday	Friday	Saturday	Tuesday
+[$-409]ddd;ddd	Tue	Wed	Fri	Fri	Fri	Fri	Sat	Tue
+[$-409]mmm;mmm	Jan	Jan	Jan	Jan	Jan	Jan	Jan	Jan
+[$-409]h:mm A/P;h:mm A/P	12:00 AM	6:00 PM	6:00 AM	6:00 PM	12:00 AM	6:00 AM	12:00 AM	12:00 AM
+[$-409]h:mm AM/PM;h:mm AM/PM	12:00 AM	6:00 PM	6:00 AM	6:00 PM	12:00 AM	6:00 AM	12:00 AM	12:00 AM
+aaa;[$-409]aaa	火	水	金	金	金	金	土	火
+[$-409]aaa;aaa;aaa	Tue	Wed	Fri	Fri	Fri	Fri	Sat	Tue

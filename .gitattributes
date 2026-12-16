@@ -1,2 +1,4 @@
 # スクリプトは CRLF で取り出す（PowerShell 5.1 の前提）
 *.ps1 text eol=crlf
+# tebunko の .xlsx の試験ブックの山（xlsx_answers/）は、改行を変換せずに置いたバイト列のまま取り出す（答えは BOM 付き UTF-8・CRLF の TSV）
+xlsx_answers/** -text

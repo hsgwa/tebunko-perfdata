@@ -1,8 +1,8 @@
 # tebunko-perfdata
 
-[tebunko](https://github.com/hsgwa/tebunko) の性能テストに使う大量のデータ（インデックスの形の TSV と Excel ブック）を生成するスクリプト集。本体とは別のリポジトリにしている。
+[tebunko](https://github.com/hsgwa/tebunko) の性能テストに使う大量のデータ（インデックスの形の TSV と Excel ブック）を生成するスクリプト集。本体とは別のリポジトリにしている。あわせて、tebunko の .xlsx の読み手のテストに使う合成の試験ブックの山（`xlsx_answers/`）も置く（下の「.xlsx の試験ブックの山」）。
 
-データは git に入れない（TSV で約 1GB、ブックで約 850MB になるため）。このリポジトリには、データを作るスクリプトと、計測で検索する語の表（`words.tsv`）だけを置く。
+性能テストのデータは git に入れない（TSV で約 1GB、ブックで約 850MB になるため）。このリポジトリには、データを作るスクリプトと、計測で検索する語の表（`words.tsv`）と、.xlsx の試験ブックの山（約 6MB）だけを置く。
 
 tebunko の GitHub Actions（`perf.yml`。手動で起動する）は、`new_index.ps1` で TSV を作り、tebunko の `tools/measure_perf.ps1` で pack の作成と検索を測る。
 
@@ -152,3 +152,29 @@ Word の文書の段落や、1 行が長いテキストに当たる、1 列の�
 2. 検索の速さを測る。
 
 ワークスペース（インデックスの置き場所）は、ふだん使っているものと分けておく。
+
+## .xlsx の試験ブックの山（`xlsx_answers/`）
+
+tebunko の、Excel を使わずに .xlsx を読む読み手（C# の部品）が、Excel と同じ字を作るかを確かめるための、合成の試験ブックと Excel の答え。tebunko に置くと大きい（約 6MB）ので、ここに置く。作るのは tebunko の `tests/testdata/make_xlsx_corpus.ps1` で、このリポジトリのスクリプトではない。
+
+| 場所 | 中身 |
+|---|---|
+| `xlsx_answers/corpus/` | 合成の試験ブック（約 170 冊）。書式・値・セルの持ち方・ブックとシートの作り・保存の形・ZIP の書き方・ほかの道具の形を、軸ごとに変えたもの |
+| `xlsx_answers/save/<ブック>/` | 今の取り込みの字。Excel のテキスト保存を tebunko のインデックスの形に整えたもの（シートごとに 1 つの TSV） |
+| `xlsx_answers/local/<ブック>/` | 画面の表示の字。テキスト保存に `Local:=True` を付けたもの（シートごとに 1 つの TSV） |
+
+- 答えは日本語の Excel 16 が出した字で、BOM 付き UTF-8・CRLF の TSV。バイト列を変えないよう、`.gitattributes` で `xlsx_answers/**` を `-text` にしてある。中身のあるシートが無いブックと、答えを作らないブックは、答えのフォルダが無い。
+- ブックごとの期待（読み手が読むか・どの理由で Excel に回すか）、仕様の表、テストは tebunko に置く（期待は読み手と一緒に変わるため）。軸と値の一覧と作り方は tebunko の `docs/design/testing/xlsx-corpus.md`。
+- ZIP を直に書いたブックには、作成者名などの情報（`docProps/core.xml`）を入れない。Excel で作ったブックは、作成者名・保存先のパス・プリンターの設定などを取り除いてある（作成者は `test`）。中の文字は架空のもので、実在の人名・組織名は含まない。
+
+### tebunko での使い方
+
+tebunko は、使うコミット（40 桁）を `tests/testdata/xlsx_corpus.pin` に固定する。tebunko の `tools/fetch_xlsx_corpus.ps1` が、そのコミットの `xlsx_answers/` だけを tebunko の作業ツリーの `work/xlsx_corpus/` に取ってくる（手元と CI）。
+
+### 作り直し
+
+1. このリポジトリで、main からブランチを作る。
+2. Excel の入った PC で、tebunko の `make_xlsx_corpus.ps1 -OutDir <このリポジトリ>\xlsx_answers` を流す。仕様の変わったブックとその答えだけが書き換わり、tebunko の期待の表（`tests/testdata/xlsx_answers/manifest.tsv`）も書き直される。
+3. tebunko のテストを、環境変数 `TEBUNKO_XLSX_CORPUS` にこのリポジトリのフォルダを入れて流す（取ってきた山の代わりに、ここを読む）。
+4. このリポジトリに PR を出す。マージはマージコミットで行う（PR の最後のコミットを main の履歴に残し、tebunko が固定したコミットをいつでも取れるようにするため）。
+5. tebunko で、`xlsx_corpus.pin` をその PR の最後のコミットに上げ、`manifest.tsv` の変更と一緒に PR を出す。
