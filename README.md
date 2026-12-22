@@ -155,13 +155,12 @@ Word の文書の段落や、1 行が長いテキストに当たる、1 列の�
 
 ## .xlsx の試験ブックの山（`xlsx_answers/`）
 
-tebunko の、Excel を使わずに .xlsx を読む読み手（C# の部品）が、Excel と同じ字を作るかを確かめるための、合成の試験ブックと Excel の答え。tebunko に置くと大きい（約 6MB）ので、ここに置く。作るのは tebunko の `tests/testdata/make_xlsx_corpus.ps1` で、このリポジトリのスクリプトではない。
+tebunko の、Excel を使わずに .xlsx を読む読み手（C# の部品）が、Excel と同じ字を作るかを確かめるための、合成の試験ブックと Excel の答え。tebunko に置くと大きい（約 3.5MB）ので、ここに置く。作るのは tebunko の `tests/testdata/make_xlsx_corpus.ps1` で、このリポジトリのスクリプトではない。
 
 | 場所 | 中身 |
 |---|---|
 | `xlsx_answers/corpus/` | 合成の試験ブック（約 170 冊）。書式・値・セルの持ち方・ブックとシートの作り・保存の形・ZIP の書き方・ほかの道具の形を、軸ごとに変えたもの |
-| `xlsx_answers/save/<ブック>/` | 今の取り込みの字。Excel のテキスト保存を tebunko のインデックスの形に整えたもの（シートごとに 1 つの TSV） |
-| `xlsx_answers/local/<ブック>/` | 画面の表示の字。テキスト保存に `Local:=True` を付けたもの（シートごとに 1 つの TSV） |
+| `xlsx_answers/local/<ブック>/` | 画面の表示の字（tebunko の索引の字）。Excel のテキスト保存に `Local:=True` を付けたものを、tebunko のインデックスの形に整えたもの（シートごとに 1 つの TSV） |
 
 - 答えは日本語の Excel 16 が出した字で、BOM 付き UTF-8・CRLF の TSV。バイト列を変えないよう、`.gitattributes` で `xlsx_answers/**` を `-text` にしてある。中身のあるシートが無いブックと、答えを作らないブックは、答えのフォルダが無い。
 - ブックごとの期待（読み手が読むか・どの理由で Excel に回すか）、仕様の表、テストは tebunko に置く（期待は読み手と一緒に変わるため）。軸と値の一覧と作り方は tebunko の `docs/design/testing/xlsx-corpus.md`。
